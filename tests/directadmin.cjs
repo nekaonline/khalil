@@ -1,0 +1,81 @@
+const {chromium,request}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const path=require('node:path');const {execFileSync}=require('node:child_process');
+// Disposable fixture only: this suite modifies and restores its database/configuration.
+const base='https://localhost:8443';
+const fixture=path.resolve('var/apache-test');
+const email='hosting-test@example.com',password='HostingTest!2026_Secure';
+(async()=>{
+ assert.ok(fs.existsSync(path.join(fixture,'httpd.conf')),'Build the isolated Apache fixture first.');
+ const checks=[];const errors=[];
+ const clients=await Promise.all(Array.from({length:8},()=>request.newContext({ignoreHTTPSErrors:true})));
+ // First-ever HTTP requests hit an EMPTY database simultaneously.
+ const responses=await Promise.all(clients.map(c=>c.get(base+'/api?action=bootstrap')));
+ for(const r of responses)assert.equal(r.status(),200,await r.text());
+ const boot=await responses[0].json();let csrf=boot.csrf;const c=clients[0];
+ assert.equal(boot.demo,false);assert.equal(boot.gateways.demo,false);assert.equal(boot.gateways.bale,false);
+ assert.ok(!JSON.stringify(boot).includes('LocalTest_Aram'));assert.ok(!Object.keys(boot.settings).some(k=>k.startsWith('_')));
+ const stats=JSON.parse(execFileSync('php',['-r',`require '${fixture}/aram/src/bootstrap.php';echo json_encode([count(rows('SELECT * FROM users')),count(rows('SELECT * FROM categories')),count(rows('SELECT * FROM articles'))]);`]).toString());
+ assert.deepEqual(stats,[1,4,3]);checks.push('8 cold-start Apache requests install schema and seed exactly once');
+ const post=(action,data,client=c,token=csrf)=>client.post(base+'/api?action='+action,{headers:{'X-CSRF-Token':token},data});
+ assert.equal((await post('login',{email,password})).status(),200);
+ const browser=await chromium.launch({args:['--no-sandbox']});const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1000}});const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
+ for(const endpoint of ['/','/admin','/booking','/robots.txt','/sitemap.xml','/assets/app.js','/assets/fonts/vazirmatn.woff2'])assert.equal((await c.get(base+endpoint)).status(),200,endpoint);
+ for(const endpoint of ['/aram/config.local.php','/src/bootstrap.php','/var/backups/file.json','/config.local.php'])assert.equal((await c.get(base+endpoint)).status(),404,endpoint);
+ assert.equal((await c.get(base+'/.user.ini')).status(),403);
+ await page.goto(base+'/admin');await page.waitForSelector('#loginForm');await page.locator('[name="email"]').fill(email);await page.locator('[name="password"]').fill(password);await page.locator('#loginForm button[type="submit"]').click();await page.waitForSelector('.dashboard-welcome');
+ const cookies=await context.cookies();const session=cookies.find(x=>x.name==='aram_session');assert.ok(session.secure&&session.httpOnly&&session.sameSite==='Lax');
+ await page.reload();await page.waitForSelector('.dashboard-welcome');checks.push('Actual Apache .htaccess routes, HTTPS login persistence and secure private sessions');
+ const tomorrow=new Date(Date.now()+86400000).toLocaleDateString('en-CA',{timeZone:'Asia/Tehran'});
+ let r=await post('admin_slots',{from:tomorrow,to:tomorrow,times:['09:00','10:00'],price:850000,duration:50});assert.equal(r.status(),200,await r.text());assert.equal((await r.json()).count,2);
+ r=await post('admin_slots',{from:tomorrow,to:tomorrow,times:['13:00','09:30'],price:850000,duration:50});assert.equal(r.status(),409);
+ let slots=await(await c.get(base+'/api?action=slots')).json();assert.equal(slots.length,2,'Overlapping bulk request rolls back earlier inserts');
+ assert.equal((await post('admin_slots',{from:'2026-02-30',to:'2026-02-30',times:['12:00'],price:850000,duration:50})).status(),400);
+ checks.push('Defined slots only, invalid calendar date rejection, overlap rejection and all-or-nothing bulk scheduling');
+ const guest=clients[1];const guestCsrf=(await responses[1].json()).csrf;
+ r=await post('reserve',{slot_id:slots[0].id,name:'مراجع آزمون میزبانی',phone:'۰۹۱۲۳۴۵۶۷۸۹',consent:1},guest,guestCsrf);assert.equal(r.status(),200,await r.text());const b=await r.json();
+ assert.equal((await post('reserve',{slot_id:slots[0].id,name:'مراجع دوم',phone:'09123456788',consent:1})).status(),409);
+ assert.equal((await post('admin_slot_save',{id:slots[0].id,price:900000,duration:50,visit_type:'office',enabled:1})).status(),409);
+ assert.equal((await post('admin_delete',{type:'slots',id:slots[0].id})).status(),400);
+ assert.equal((await post('demo_pay',{token:b.token,result:'success'},guest,guestCsrf)).status(),403);
+ assert.equal((await post('pay',{token:b.token,gateway:'demo'},guest,guestCsrf)).status(),400);
+ checks.push('Production reservation, duplicate conflict, held-slot edit/delete protection and blocked demo payment');
+ const png=fs.readFileSync('public/assets/therapist.jpg');
+ r=await c.post(base+'/api?action=admin_upload',{headers:{'X-CSRF-Token':csrf},multipart:{file:{name:'portrait.jpg',mimeType:'image/jpeg',buffer:png}}});assert.equal(r.status(),200);const image=await r.json();
+ r=await c.get(base+image.path,{headers:{Range:'bytes=0-31'}});assert.equal(r.status(),206);assert.equal((await r.body()).length,32);assert.ok(r.headers()['content-range'].startsWith('bytes 0-31/'));
+ r=await c.get(base+image.path,{headers:{Range:'bytes=0-9,20-29'}});assert.equal(r.status(),416);
+ // Generate a real 1-second WAV without external tools.
+ const sampleRate=8000,n=8000,wav=Buffer.alloc(44+n*2);wav.write('RIFF');wav.writeUInt32LE(36+n*2,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(sampleRate,24);wav.writeUInt32LE(sampleRate*2,28);wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(n*2,40);for(let i=0;i<n;i++)wav.writeInt16LE(Math.round(Math.sin(2*Math.PI*220*i/sampleRate)*1500),44+i*2);
+ r=await c.post(base+'/api?action=admin_upload',{headers:{'X-CSRF-Token':csrf},multipart:{file:{name:'test-audio.wav',mimeType:'audio/wav',buffer:wav}}});assert.equal(r.status(),200,await r.text());const audio=await r.json();
+ r=await post('admin_save',{type:'articles',data:{title:'صوت آزمایشی',slug:'hosting-audio',excerpt:'مطلب آزمایش پخش صوت',body:'<p>محتوای آزمایشی.</p>',category_id:1,image:image.path,kind:'audio',media:audio.path,status:'published'}});assert.equal(r.status(),200);const article=await r.json();await page.goto(base+'/?article='+article.id);await page.waitForSelector('audio');await page.waitForFunction(()=>{const a=document.querySelector('audio');a.load();return true;});await page.waitForFunction(()=>document.querySelector('audio').duration>0.95);checks.push('Real JPEG/WAV uploads, HTTP Range/416 and audio metadata playback in Chromium');
+ assert.equal((await c.post(base+'/api?action=contact',{headers:{'X-CSRF-Token':csrf,'Content-Type':'application/json'},data:'{broken'})).status(),400);
+ assert.equal((await post('contact',{name:[],email:'a@b.example',message:'valid long message'})).status(),400);
+ assert.equal((await c.post(base+'/api?action=contact',{data:{}})).status(),403);
+ assert.equal((await c.get(base+'/api?action=slots&from[]=2026-12-01')).status(),400);
+ checks.push('Malformed JSON, invalid field types and CSRF return controlled client errors');
+ const backup=await(await post('admin_backup',{})).json();assert.ok(backup.file);
+ const download=await c.get(base+'/api?action=admin_download&file='+backup.file);assert.equal(download.status(),200);assert.equal((await download.json()).format,'aram-2');
+ const cat=await(await post('admin_save',{type:'categories',data:{name:'موقت برای بازیابی'}})).json();
+ assert.equal((await post('admin_restore',{file:backup.file,password,confirm:'بازگردانی'})).status(),200);
+ assert.equal((await c.get(base+'/api?action=admin_data&type=users')).status(),403);
+ assert.equal((await post('login',{email,password})).status(),200);
+ assert.ok(!(await(await c.get(base+'/api?action=admin_data&type=categories')).json()).some(x=>x.id===cat.id));
+ const cliEnv={...process.env};for(const k of ['APP_ENV','APP_URL','DB_DSN','DB_USER','DB_PASSWORD','ADMIN_EMAIL','ADMIN_PASSWORD','ZARINPAL_MERCHANT_ID'])delete cliEnv[k];
+ const cron=execFileSync('php',[path.join(fixture,'aram/bin/cron.php')],{env:cliEnv}).toString();assert.ok(cron.includes('Created '));const countBefore=fs.readdirSync(path.join(fixture,'aram/var/backups')).filter(x=>x.endsWith('.json')).length;execFileSync('php',[path.join(fixture,'aram/bin/cron.php')],{env:cliEnv});assert.equal(fs.readdirSync(path.join(fixture,'aram/var/backups')).filter(x=>x.endsWith('.json')).length,countBefore);
+ checks.push('Private-file-only production configuration shared by web and CLI; atomic backup, restore and once-per-day Cron');
+ const csv=await c.get(base+'/api?action=admin_export');assert.equal(csv.status(),200);assert.ok(csv.headers()['content-type'].includes('text/csv'));
+ // Changing a password invalidates an existing authenticated session on its next request.
+ const accounts=await(await c.get(base+'/api?action=admin_data&type=users')).json();const admin=accounts.find(x=>x.email===email);const newPassword='ChangedHosting!2026';
+ assert.equal((await post('admin_user',{...admin,password:newPassword})).status(),200);
+ assert.equal((await c.get(base+'/api?action=admin_data&type=users')).status(),403);
+ assert.equal((await post('login',{email,password})).status(),401);assert.equal((await post('login',{email,password:newPassword})).status(),200);
+ checks.push('Server-side CSV export and invalidation of old sessions after password change');
+ await context.close();await browser.close();
+ // A missing/invalid private configuration must fail closed without installing SQLite/demo data.
+ const file=path.join(fixture,'aram/config.local.php'),content=fs.readFileSync(file);const old=path.join(fixture,'aram/config.local.saved');
+ try{fs.renameSync(file,old);const missing=await clients[7].get(base+'/api?action=bootstrap');assert.equal(missing.status(),503);const body=await missing.json();assert.ok(body.reference&&!JSON.stringify(body).includes('LocalTest'));assert.ok(!fs.existsSync(path.join(fixture,'aram/var/aram.sqlite')));fs.renameSync(old,file);fs.writeFileSync(file,"<?php return 'invalid';");assert.equal((await clients[7].get(base+'/')).status(),503);}finally{if(fs.existsSync(old))fs.renameSync(old,file);fs.writeFileSync(file,content);}
+ checks.push('Missing/invalid configuration fails closed with 503 and no secret disclosure or demo installation');
+ assert.equal(errors.length,0,errors.join('\n'));
+ await Promise.all(clients.map(x=>x.dispose()));
+ console.log(JSON.stringify({result:'PASS',environment:'Apache 2.4 + PHP 8.4 + MariaDB + real local HTTPS; DirectAdmin split layout',checks,jsErrors:errors},null,2));
+})().catch(e=>{console.error(e);process.exit(1)});

@@ -1,0 +1,17 @@
+.env
+node_modules/
+var/*
+!var/.gitkeep
+*.zip
+config.local.php
+
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+*.key
+*.pem
+*.sql
+*.sqlite
+*.sqlite-*
+*.log

@@ -1,0 +1,15 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Role-scoped doctor navigation",
+    "Medical profile edit in browser",
+    "SOAP draft editor save",
+    "Report filters and rendering",
+    "Per-patient billing UI",
+    "OTP login and patient portal in mobile browser",
+    "Clinical raw text absent from patient DOM",
+    "Tracking-code recovery form",
+    "No horizontal overflow or JS runtime errors"
+  ],
+  "jsErrors": []
+}

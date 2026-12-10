@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Server-side secretary/accountant/writer RBAC blocks forged section and mutation access while writer content remains functional",
+    "Clinical access requires assigned doctor or explicit active record grant; even system administrator cannot write clinical text",
+    "Encrypted medical profile, optimistic concurrency and immutable prior-version history",
+    "SOAP note draft/sign, separately approved patient summary, signed-record immutability, addendum and consent event",
+    "Read-only per-patient grant permits consultation, denies writes and revokes on next request",
+    "OTP one-time use and wrong-code rejection; new account cannot self-elevate role; verified phone links only its unowned chart; portal filters raw notes and drafts",
+    "Encrypted private attachments, authenticated download, patient release/withdrawal and finance file-access denial",
+    "Financial ledger payment/refund limits and correct balance, plus doctor activity/care and finance/access CSV reports without cross-role clinical exposure",
+    "Tracking displayed/queued before payment; new-browser SMS recovery restores same reservation and original 15-minute expiry, then permits payment",
+    "Wrong-phone recovery reveals no booking; unauthorized session cannot pay; OTP locks after five failed attempts",
+    "Version-2 encrypted clinical database backup includes record history but excludes transient OTP and SMS payload tables"
+  ]
+}

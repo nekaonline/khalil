@@ -1,0 +1,8 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Encrypted medical profile and encounter backup restore decrypts to original versions",
+    "Restore invalidates a different physician session, not only the restoring administrator",
+    "External private clinical attachment remains authorized and readable after matching database restore"
+  ]
+}

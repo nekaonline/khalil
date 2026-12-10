@@ -1,0 +1,13 @@
+{
+  "result": "PASS",
+  "database": "MySQL/MariaDB",
+  "checks": [
+    "8 simultaneous clients: exactly 1 reservation, 7 conflicts",
+    "Expired hold automatically frees slot without waiting for cron",
+    "CSRF rejection and administrator access isolation",
+    "Server-side rich HTML sanitization rejects executable markup",
+    "Executable upload is rejected by MIME allowlist",
+    "Consistent database backup, password-protected restore and logout after restore",
+    "Configuration, database and backups are not public HTTP paths"
+  ]
+}

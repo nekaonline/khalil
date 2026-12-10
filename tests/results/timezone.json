@@ -1,0 +1,9 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Same Persian calendar in Tehran, Helsinki, Honolulu and Kiritimati",
+    "Jalali leap day",
+    "Invalid Jalali day rejected",
+    "Jalali/Gregorian roundtrip"
+  ]
+}

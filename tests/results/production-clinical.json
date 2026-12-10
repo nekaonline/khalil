@@ -1,0 +1,8 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Production EHR with real random APP_KEY and assigned physician on Apache/HTTPS",
+    "Changing encryption key cannot silently decrypt/overwrite clinical data; original key restores access",
+    "SMS sandbox is rejected at production startup"
+  ]
+}

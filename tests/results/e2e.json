@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "checks": [
+    "10 themes",
+    "Persian calendar",
+    "reservation",
+    "second-client conflict",
+    "failed payment retains hold",
+    "retry payment",
+    "paid receipt",
+    "13 admin tabs",
+    "category CRUD",
+    "5 settings tabs",
+    "mobile width"
+  ],
+  "jsErrors": []
+}

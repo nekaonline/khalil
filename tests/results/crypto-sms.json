@@ -1,0 +1,9 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Official MeliPayamak pattern payload and delimiter escaping",
+    "Provider failures rejected rather than marked sent",
+    "AES-GCM randomized roundtrip",
+    "Wrong record context and ciphertext tamper rejection"
+  ]
+}
