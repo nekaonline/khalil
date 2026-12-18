@@ -19,7 +19,7 @@ jobs:
           node-version: '20'
           cache: npm
       - run: find src public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
-      - run: node --check public/assets/app.js && node --check public/assets/clinic.js
+      - run: node --check public/assets/app.js && node --check public/assets/clinic.js && node --check public/assets/institution.js
       - run: npm ci
       - run: php bin/install.php && php tests/crypto-sms.php
       - run: npx playwright install --with-deps chromium

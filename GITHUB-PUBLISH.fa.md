@@ -2,12 +2,12 @@
 
 ## وضعیت این تحویل
 
-سورس برای Git آماده و در مخزن محلی commit شده است. **آپلود واقعی انجام نشده است**؛ آدرس مخزن خصوصی هنوز ارائه نشده و ابزار اتصال مستقیم GitHub در این محیط پشتیبانی نشده است. وجود فایل CI یا commit محلی به معنی اجرای GitHub Actions یا انتشار در GitHub نیست.
+سورس برای Git آماده و در مخزن محلی commit شده است. **آپلود واقعی انجام نشده است**؛ آدرس مخزن `https://github.com/nekaonline/khalil` مشخص شده، ولی احراز هویت نوشتن فراهم نشده و ابزار اتصال مستقیم GitHub در این محیط پشتیبانی نشده است. وجود فایل CI یا commit محلی به معنی اجرای GitHub Actions یا انتشار در GitHub نیست.
 
-برای ادامه، فقط URL مخزن را بدهید، مثلاً:
+مخزن هدف:
 
 ```text
-https://github.com/YOUR-ACCOUNT/YOUR-PRIVATE-REPOSITORY.git
+https://github.com/nekaonline/khalil.git
 ```
 
 هیچ PAT، رمز، SSH private key یا اطلاعات بیمار را در پیام نفرستید. دسترسی باید از راه احراز هویت امن محیط/دستگاه خودتان فراهم شود. اگر محیط امکان احراز هویت امن نداشته باشد، دستورات زیر را روی دستگاه خودتان اجرا کنید.
@@ -16,7 +16,7 @@ https://github.com/YOUR-ACCOUNT/YOUR-PRIVATE-REPOSITORY.git
 
 ۱. در حساب خود مخزن **Private** بسازید یا از مخزن خصوصی انتخاب‌شده استفاده کنید. مخزن تحویلی تاریخچهٔ سایت قبلی شما را ندارد؛ روی مخزن موجود کورکورانه push یا force-push نکنید.
 ۲. بسته سورس را استخراج کنید و در ریشه `aram` ترمینال باز کنید.
-۳. با GitHub CLI یا Git Credential Manager روی دستگاه خود وارد شوید؛ توکن را در URL قرار ندهید.
+۳. با GitHub CLI یا Git Credential Manager روی دستگاه خود وارد شوید؛ توکن را در URL قرار ندهید. برای push فایل workflow، دسترسی Contents و Workflows در توکن fine-grained لازم است. دسترسی را به همین مخزن و مدت کوتاه محدود کنید.
 
 ```bash
 # اگر بسته ZIP فاقد تاریخچه Git است:
@@ -27,7 +27,7 @@ git status --short
 git commit -m "Add scoped clinical records, OTP and reservation recovery"
 
 # برای یک مخزن خالی و انتخاب‌شده:
-git remote add origin https://github.com/YOUR-ACCOUNT/YOUR-PRIVATE-REPOSITORY.git
+git remote add origin https://github.com/nekaonline/khalil.git
 git push -u origin main
 ```
 

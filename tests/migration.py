@@ -19,7 +19,7 @@ old=fixture/'aram/src/bootstrap.php'
 before=json.loads(php(f"require '{old}';query(\"INSERT INTO categories(name) VALUES(?)\",['MIGRATION_KEEP']);echo json_encode(['schema'=>setting('_schema_version'),'users'=>rows('SELECT id,email FROM users'),'articles'=>rows('SELECT id,slug FROM articles'),'slots'=>(int)one('SELECT COUNT(*) n FROM slots')['n']]);"))
 assert before['schema']=='2'
 after=json.loads(php("require 'src/bootstrap.php';echo json_encode(['schema'=>setting('_schema_version'),'users'=>rows('SELECT id,email FROM users'),'articles'=>rows('SELECT id,slug FROM articles'),'slots'=>(int)one('SELECT COUNT(*) n FROM slots')['n'],'keep'=>one(\"SELECT name FROM categories WHERE name='MIGRATION_KEEP'\"),'patients'=>rows('SELECT * FROM patients')]);"))
-assert after['schema']=='3'
+assert after['schema']=='4'
 for field in ['users','articles','slots']:assert before[field]==after[field]
 assert after['keep']['name']=='MIGRATION_KEEP' and after['patients']==[]
-print(json.dumps({'result':'PASS','checks':['Non-destructive schema 2 to 3 migration on MySQL/MariaDB','Existing users, articles, categories and appointment slots retain their IDs/data']},indent=2))
+print(json.dumps({'result':'PASS','checks':['Non-destructive schema 2 to 4 migration on MySQL/MariaDB','Existing users, articles, categories and appointment slots retain their IDs/data']},indent=2))

@@ -4,7 +4,7 @@ from pathlib import Path
 import zipfile, hashlib, json, sys
 ROOT=Path(__file__).resolve().parents[1]
 OUTPUT=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else ROOT.parent
-VERSION='2.0'
+VERSION='2.1'
 EXCLUDED={'.git','node_modules','__pycache__','.cache'}
 
 def files():

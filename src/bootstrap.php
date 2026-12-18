@@ -4,10 +4,11 @@ ini_set('display_errors','0');
 ini_set('log_errors','1');
 date_default_timezone_set('Asia/Tehran');
 const ROOT = __DIR__.'/..';
-const ARAM_VERSION = '2.0.0';
-const ARAM_SCHEMA_VERSION = '3';
+const ARAM_VERSION = '2.1.0';
+const ARAM_SCHEMA_VERSION = '4';
 require_once __DIR__.'/config.php';
 require_once __DIR__.'/clinical-schema.php';
+require_once __DIR__.'/institution.php';
 validateConfiguration();
 function db(): PDO {
  static $db=null; if($db) return $db;
@@ -59,6 +60,7 @@ function init(): void {
  if($hasSettings&&!demo()){$legacy=one('SELECT password FROM users WHERE email=?',['admin@example.com']);if($legacy&&password_verify('AramDemo!2026',$legacy['password']))throw new RuntimeException('ARAM_CONFIG: legacy demo credentials detected; do not reuse the demo database in production.');}
  if(!$hasSettings) {db()->beginTransaction();try{seed();db()->commit();}catch(Throwable $e){db()->rollBack();throw $e;}}
  migrateClinical();
+ migrateInstitution();
  foreach(['_schema_version'=>ARAM_SCHEMA_VERSION,'_installation_mode'=>demo()?'demo':'production'] as $key=>$value) {
   if(one('SELECT name FROM settings WHERE name=?',[$key]))query('UPDATE settings SET value=? WHERE name=?',[$value,$key]);
   else query('INSERT INTO settings(name,value) VALUES(?,?)',[$key,$value]);
@@ -70,7 +72,7 @@ function seed(): void {
  $email=envv('ADMIN_EMAIL',demo()?'admin@example.com':'');
  if(strlen($pass)<12||strlen($pass)>72||(!demo()&&($pass==='AramDemo!2026'||str_starts_with($pass,'CHANGE_ME'))))throw new RuntimeException('ARAM_CONFIG: set a unique ADMIN_PASSWORD of at least 12 characters for first installation.');
  if(!filter_var($email,FILTER_VALIDATE_EMAIL)||(!demo()&&$email==='admin@example.com'))throw new RuntimeException('ARAM_CONFIG: set your own valid ADMIN_EMAIL for first installation.');
- $settings=['site_title'=>'آرام | فضایی برای حال بهتر شما','doctor_name'=>'دکتر سارا احمدی','doctor_subtitle'=>'روانشناس بالینی و روان‌درمانگر','phone'=>'۰۲۱ ـ ۸۸۷۷ ۶۶۵۵','address'=>'تهران، خیابان ولیعصر، بالاتر از پارک ساعی، ساختمان آرام، طبقه ۳','email'=>'hello@example.com','instagram'=>'','telegram'=>'','bale'=>'','theme'=>'sage','hero_title'=>'حالِ خوب،\nاز یک گفت‌وگو شروع می‌شود.','hero_subtitle'=>'در فضایی امن، بدون قضاوت و با همراهی تخصصی، مسیر شناخت خودتان و زندگی آرام‌تر را آغاز کنید. من در این مسیر کنار شما هستم.','home_sections'=>'services,about,articles,faq','articles_layout'=>'grid','slider_autoplay'=>'1','slider_interval'=>'7','seo_description'=>'روانشناسی و مشاوره فردی، زوج‌درمانی و رشد فردی. رزرو آنلاین نوبت با تقویم شمسی.','robots_index'=>'0','zarinpal_enabled'=>'0','bale_enabled'=>'0','price'=>'850000','booking_days'=>'30','auto_backup'=>'1','footer_copyright'=>'تمام حقوق این وب‌سایت محفوظ است.','designer'=>'طراحی و توسعه با آرام','base_url'=>'','cancellation_policy'=>'برای تغییر یا لغو نوبت، حداقل ۲۴ ساعت قبل با پذیرش تماس بگیرید. بازپرداخت پس از بررسی پذیرش و از مسیر درگاه انجام می‌شود.'];
+ $settings=['site_title'=>'آرام | فضایی برای حال بهتر شما','doctor_name'=>'دکتر سارا احمدی','doctor_subtitle'=>'روانشناس بالینی و روان‌درمانگر','phone'=>'۰۲۱ ـ ۸۸۷۷ ۶۶۵۵','address'=>'تهران، خیابان ولیعصر، بالاتر از پارک ساعی، ساختمان آرام، طبقه ۳','email'=>'hello@example.com','instagram'=>'','telegram'=>'','bale'=>'','theme'=>'sage','hero_title'=>'حالِ خوب،\nاز یک گفت‌وگو شروع می‌شود.','hero_subtitle'=>'در فضایی امن، بدون قضاوت و با همراهی تخصصی، مسیر شناخت خودتان و زندگی آرام‌تر را آغاز کنید. تیم درمان مؤسسه در این مسیر کنار شماست.','home_sections'=>'services,about,articles,faq','articles_layout'=>'grid','slider_autoplay'=>'1','slider_interval'=>'7','seo_description'=>'روانشناسی و مشاوره فردی، زوج‌درمانی و رشد فردی. رزرو آنلاین نوبت با تقویم شمسی.','robots_index'=>'0','zarinpal_enabled'=>'0','bale_enabled'=>'0','price'=>'850000','booking_days'=>'30','auto_backup'=>'1','footer_copyright'=>'تمام حقوق این وب‌سایت محفوظ است.','designer'=>'طراحی و توسعه با آرام','base_url'=>'','cancellation_policy'=>'برای تغییر یا لغو نوبت، حداقل ۲۴ ساعت قبل با پذیرش تماس بگیرید. بازپرداخت پس از بررسی پذیرش و از مسیر درگاه انجام می‌شود.'];
  foreach($settings as $k=>$v) query('INSERT INTO settings(name,value) VALUES(?,?)',[$k,$v]);
  query('INSERT INTO users(name,email,password,role,created_at) VALUES(?,?,?,?,?)',['مدیر آرام',$email,password_hash($pass,PASSWORD_DEFAULT),'admin',time()]);
  foreach(['سلامت روان','روابط و خانواده','رشد فردی','ذهن‌آگاهی'] as $c) query('INSERT INTO categories(name) VALUES(?)',[$c]);
@@ -95,7 +97,7 @@ function cleanHtml(string $html): string {
  $walk=function($node) use (&$walk,$allowed) {foreach(iterator_to_array($node->childNodes) as $child) {if($child instanceof DOMElement) {if(!in_array(strtolower($child->tagName),$allowed,true)) {$node->removeChild($child);continue;}foreach(iterator_to_array($child->attributes) as $attr) {if(!in_array($attr->name,['href','src','alt','title','controls'],true)) $child->removeAttribute($attr->name);elseif(in_array($attr->name,['href','src'])&&!preg_match('~^(https?://|/(?!/)|mailto:)~i',$attr->value)) $child->removeAttribute($attr->name);}if(in_array($child->tagName,['audio','video'])) $child->setAttribute('controls','controls');$walk($child);}}};$walk($doc);return $doc->saveHTML();
 }
 function backupCreate(): string {
- $tables=clinicalBackupTables();$data=['format'=>'aram-2','key_fingerprint'=>hash('sha256',envv('APP_KEY',demo()?'demo':'')),'created_at'=>date('c'),'tables'=>[]];if(db()->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql')db()->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');db()->beginTransaction();try{foreach($tables as $t)$data['tables'][$t]=rows("SELECT * FROM $t");db()->commit();}catch(Throwable $e){db()->rollBack();throw $e;}
+ $tables=clinicalBackupTables();$data=['format'=>'aram-3','key_fingerprint'=>hash('sha256',envv('APP_KEY',demo()?'demo':'')),'created_at'=>date('c'),'tables'=>[]];if(db()->getAttribute(PDO::ATTR_DRIVER_NAME)==='mysql')db()->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');db()->beginTransaction();try{foreach($tables as $t)$data['tables'][$t]=rows("SELECT * FROM $t");db()->commit();}catch(Throwable $e){db()->rollBack();throw $e;}
  $file='aram-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)).'.json';
  $json=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);
  $destination=ROOT.'/var/backups/'.$file;$temporary=$destination.'.tmp';

@@ -11,6 +11,6 @@
     "Financial ledger payment/refund limits and correct balance, plus doctor activity/care and finance/access CSV reports without cross-role clinical exposure",
     "Tracking displayed/queued before payment; new-browser SMS recovery restores same reservation and original 15-minute expiry, then permits payment",
     "Wrong-phone recovery reveals no booking; unauthorized session cannot pay; OTP locks after five failed attempts",
-    "Version-2 encrypted clinical database backup includes record history but excludes transient OTP and SMS payload tables"
+    "Version-3 encrypted clinical database backup includes record history but excludes transient OTP and SMS payload tables"
   ]
 }

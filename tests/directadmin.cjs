@@ -54,7 +54,7 @@ const email='hosting-test@example.com',password='HostingTest!2026_Secure';
  assert.equal((await c.get(base+'/api?action=slots&from[]=2026-12-01')).status(),400);
  checks.push('Malformed JSON, invalid field types and CSRF return controlled client errors');
  const backup=await(await post('admin_backup',{})).json();assert.ok(backup.file);
- const download=await c.get(base+'/api?action=admin_download&file='+backup.file);assert.equal(download.status(),200);assert.equal((await download.json()).format,'aram-2');
+ const download=await c.get(base+'/api?action=admin_download&file='+backup.file);assert.equal(download.status(),200);assert.equal((await download.json()).format,'aram-3');
  const cat=await(await post('admin_save',{type:'categories',data:{name:'موقت برای بازیابی'}})).json();
  assert.equal((await post('admin_restore',{file:backup.file,password,confirm:'بازگردانی'})).status(),200);
  assert.equal((await c.get(base+'/api?action=admin_data&type=users')).status(),403);

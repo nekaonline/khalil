@@ -21,4 +21,4 @@ function migrateClinical(): void {
  foreach($defs as $table=>$columns)db()->exec("CREATE TABLE IF NOT EXISTS $table ($columns)".($mysql?' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci':''));
  if(!one('SELECT name FROM settings WHERE name=?',['_auth_epoch']))query('INSERT INTO settings(name,value) VALUES(?,?)',['_auth_epoch',bin2hex(random_bytes(16))]);
 }
-function clinicalBackupTables(): array {return ['settings','users','categories','articles','slides','slots','bookings','media','messages','audit','identities','booking_tracking','patients','patient_access','medical_profiles','encounters','record_versions','clinical_files','consents','invoices','invoice_entries','access_events'];}
+function clinicalBackupTables(): array {return ['settings','users','categories','articles','slides','slots','bookings','media','messages','audit','identities','booking_tracking','patients','patient_access','medical_profiles','encounters','record_versions','clinical_files','consents','invoices','invoice_entries','access_events','practitioners','care_links','physician_medical_profiles'];}

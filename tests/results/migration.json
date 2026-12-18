@@ -1,7 +1,7 @@
 {
   "result": "PASS",
   "checks": [
-    "Non-destructive schema 2 to 3 migration on MySQL/MariaDB",
+    "Non-destructive schema 2 to 4 migration on MySQL/MariaDB",
     "Existing users, articles, categories and appointment slots retain their IDs/data"
   ]
 }

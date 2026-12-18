@@ -3,8 +3,8 @@ declare(strict_types=1);
 function role(): string {return $_SESSION['user']['role']??'guest';}
 function rolePermissions(string $role): array {
  return match($role){
- 'admin'=>['dashboard','bookings','slots','finance','articles','categories','slides','layout','media','users','messages','settings','backups','audit','patients','access','billing','reports','sms'],
- 'doctor'=>['patients','clinical','reports','billing'],
+ 'admin'=>['practitioners','dashboard','bookings','slots','finance','articles','categories','slides','layout','media','users','messages','settings','backups','audit','patients','access','billing','reports','sms'],
+ 'doctor'=>['patients','agenda','clinical','reports','billing'],
  'secretary'=>['patients','bookings','slots','messages'],
  'accountant'=>['finance','billing','reports'],
  'writer'=>['articles','categories','media'],
@@ -17,12 +17,13 @@ function patientRecord(int $id,string $scope): array {
  $p=one('SELECT * FROM patients WHERE id=?',[$id]);if(!$p)fail('پرونده یافت نشد.',404);
  $own=currentId()>0&&(int)$p['user_id']===currentId();
  $assigned=role()==='doctor'&&(int)$p['doctor_id']===currentId();
+ $care=role()==='doctor'&&hasConfirmedCare($id,currentId());
  $grant=one('SELECT id FROM patient_access WHERE patient_id=? AND user_id=? AND scope=? AND (expires_at IS NULL OR expires_at>?)',[$id,currentId(),$scope,time()]);
  $allowed=match($scope){
  'portal'=>$own,
- 'demographics'=>in_array(role(),['admin','secretary'],true)||$assigned||(role()==='doctor'&&one("SELECT id FROM patient_access WHERE patient_id=? AND user_id=? AND scope='clinical.read' AND (expires_at IS NULL OR expires_at>?)",[$id,currentId(),time()])),
- 'clinical.read'=>$assigned||($grant&&role()==='doctor'),
- 'clinical.write'=>$assigned||($grant&&role()==='doctor'),
+ 'demographics'=>in_array(role(),['admin','secretary'],true)||$assigned||$care||(role()==='doctor'&&one("SELECT id FROM patient_access WHERE patient_id=? AND user_id=? AND scope='clinical.read' AND (expires_at IS NULL OR expires_at>?)",[$id,currentId(),time()])),
+ 'clinical.read'=>$assigned||$care||($grant&&role()==='doctor'),
+ 'clinical.write'=>$assigned||$care||($grant&&role()==='doctor'),
  'billing'=>in_array(role(),['admin','accountant'],true)||$assigned||($grant&&role()==='doctor'),
  default=>false};
  if(!$allowed){accessEvent($id,'patient.denied',$scope);fail('دسترسی به این بخش پرونده مجاز نیست.',403);}return $p;

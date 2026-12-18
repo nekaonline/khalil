@@ -1,0 +1,8 @@
+{
+  "result": "PASS",
+  "checks": [
+    "A fresh phone-login session does not approve third-party paid bookings or grant their doctors historical records",
+    "Exact paid-booking recovery with tracking plus OTP confirms that specific care relationship without replacing primary physician",
+    "New doctor sees both prior physicians assessments and private drafts only after verified confirmation"
+  ]
+}

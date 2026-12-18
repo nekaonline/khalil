@@ -34,7 +34,7 @@ function otpRoutes(string $action,array $p): bool {
  if($challenge['purpose']==='recover'){
   $b=one('SELECT b.*,s.visit_date,s.visit_time,s.duration,s.visit_type FROM bookings b JOIN slots s ON s.id=b.slot_id WHERE b.id=? AND b.phone=?',[$challenge['booking_id'],$challenge['phone']]);
   if(!$b)fail('رزرو پیدا نشد.');$_SESSION['booking_tokens'][$b['token']]=true;
-  audit('booking.recovered',(string)$b['id']);respond(['token'=>$b['token'],'expires_at'=>$b['expires_at'],'amount'=>$b['amount'],'status'=>$b['status'],'tracking_code'=>trackingCode((int)$b['id']),'slot'=>['id'=>$b['slot_id'],'visit_date'=>$b['visit_date'],'visit_time'=>$b['visit_time'],'duration'=>$b['duration'],'visit_type'=>$b['visit_type'],'price'=>$b['amount']]]);
+  query('UPDATE bookings SET phone_verified_at=? WHERE id=?',[time(),$b['id']]);if(empty($b['user_id'])){ $identity=one('SELECT user_id FROM identities WHERE phone=?',[$b['phone']]);if($identity)query('UPDATE bookings SET user_id=? WHERE id=?',[$identity['user_id'],$b['id']]);}lockStart();try{linkConfirmedBooking((int)$b['id']);commitTx();}catch(Throwable $e){rollbackTx();throw $e;}audit('booking.recovered',(string)$b['id']);respond(['token'=>$b['token'],'expires_at'=>$b['expires_at'],'amount'=>$b['amount'],'status'=>$b['status'],'tracking_code'=>trackingCode((int)$b['id']),'slot'=>['doctor_id'=>$b['doctor_id'],'id'=>$b['slot_id'],'visit_date'=>$b['visit_date'],'visit_time'=>$b['visit_time'],'duration'=>$b['duration'],'visit_type'=>$b['visit_type'],'price'=>$b['amount']]]);
  }
  $user=one('SELECT u.* FROM users u JOIN identities i ON i.user_id=u.id WHERE i.phone=?',[$challenge['phone']]);
  if(!$user){
@@ -48,5 +48,9 @@ function otpRoutes(string $action,array $p): bool {
  establishLogin($user);$_SESSION['verified_phone']=$challenge['phone'];
  // Only unowned guest bookings are linked after proof of phone possession; existing ownership is never reassigned.
  query('UPDATE bookings SET user_id=? WHERE user_id IS NULL AND phone=?',[$user['id'],$challenge['phone']]);
+ // Login proves phone possession, not acceptance of every booking someone else might have made.
+ // Only reservations owned by this browser (or recovered with their exact tracking code) are verified.
+ foreach(array_keys($_SESSION['booking_tokens']??[]) as $ownedToken)query('UPDATE bookings SET phone_verified_at=? WHERE token=? AND user_id=? AND phone=?',[time(),$ownedToken,$user['id'],$challenge['phone']]);
+ lockStart();try{foreach(rows("SELECT id FROM bookings WHERE user_id=? AND phone=? AND phone_verified_at IS NOT NULL AND status='paid'",[$user['id'],$challenge['phone']]) as $confirmed)linkConfirmedBooking((int)$confirmed['id']);commitTx();}catch(Throwable $e){rollbackTx();throw $e;}
  audit('otp.login');respond(['user'=>$_SESSION['user']]);
 }

@@ -1,0 +1,12 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Published doctor directory and reloadable individual profile",
+    "Booking doctor selector scopes slots and clears stale selection on change",
+    "Per-doctor name in appointment summary and responsive mobile booking/directory",
+    "Administrator edits doctor biography and selects practitioner in scheduling form",
+    "Doctor sees prior physician assessment read-only and has a scoped agenda without practitioner administration",
+    "No JavaScript runtime errors in institution browser flow"
+  ],
+  "jsErrors": []
+}
