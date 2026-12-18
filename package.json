@@ -1,0 +1,26 @@
+{
+  "name": "aram-clinic",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Persian PHP/MySQL psychology practice website; Node is only used for browser tests.",
+  "scripts": {
+    "test:ui": "node tests/e2e.cjs",
+    "test:backend": "node tests/backend.cjs",
+    "test:editor": "node tests/admin-editor.cjs",
+    "test:visual": "node tests/visual.cjs",
+    "test:timezone": "node tests/timezone.cjs",
+    "test:reconciliation": "node tests/reconciliation.cjs",
+    "test:directadmin": "node tests/directadmin.cjs",
+    "test:clinical": "node tests/clinical.cjs",
+    "test:clinical-ui": "node tests/clinical-ui.cjs",
+    "test:crypto-sms": "php tests/crypto-sms.php",
+    "test:clinical-restore": "node tests/clinical-restore.cjs",
+    "test:production-clinical": "node tests/production-clinical.cjs",
+    "test:institution": "node tests/institution.cjs",
+    "test:institution-ui": "node tests/institution-ui.cjs",
+    "test:institution-recovery": "node tests/institution-recovery.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
+}

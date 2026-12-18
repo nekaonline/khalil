@@ -1,0 +1,14 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Published per-doctor public profiles contain no account IDs; only administrators can edit practitioner identities",
+    "Different doctors can work at the same time; overlap for the same doctor is rejected and public slot/price filters stay doctor-specific",
+    "Pending or failed bookings confer no clinical access; forged doctor_id in reservation cannot change the doctor attached to its slot",
+    "Verified paid appointment opens the same patient chart to the new physician, including previous private drafts, assessments and files, but not to an unrelated physician",
+    "Each doctor writes a separate assessment and own notes; previous physician notes and publication cannot be rewritten, and raw private content remains absent from patient portal",
+    "Per-physician agenda is scoped and excludes payment tokens; receipt names the booked physician rather than the old site-wide doctor",
+    "Knowing a patient phone and paying as an unverified guest cannot expose that patient chart to another physician",
+    "Cancellation removes derived access without deleting history; late/review payment does not confer care access",
+    "Version-3 backup includes practitioner metadata, care relationships and encrypted per-doctor assessments"
+  ]
+}

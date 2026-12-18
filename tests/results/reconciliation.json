@@ -1,0 +1,11 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Paid cancellation preserves received-money accounting",
+    "Repeated verified callback cannot change a paid/cancelled booking or reference",
+    "Old callback cannot overwrite a replacement hold",
+    "Late verified payment becomes review and leaves the new slot owner untouched",
+    "Verified settlement is idempotent",
+    "Overlong bcrypt password returns validation error"
+  ]
+}

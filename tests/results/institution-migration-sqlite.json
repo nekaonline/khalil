@@ -1,0 +1,9 @@
+{
+  "result": "PASS",
+  "database": "SQLite",
+  "checks": [
+    "Schema 3 to 4 preserves every existing user, slot ID, hold and booking without fabricating clinical access",
+    "Legacy encrypted medical profile retains ciphertext/version and is attributed to its physician; repeated migration is idempotent",
+    "Legacy public physician becomes an unpublished profile awaiting verified staff-account mapping"
+  ]
+}

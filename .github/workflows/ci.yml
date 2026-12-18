@@ -1,0 +1,31 @@
+name: PHP and browser smoke tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: test
+      SMS_DRIVER: sandbox
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, mbstring, dom, fileinfo, curl, openssl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: find src public bin tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: node --check public/assets/app.js && node --check public/assets/clinic.js && node --check public/assets/institution.js
+      - run: npm ci
+      - run: php bin/install.php && php tests/crypto-sms.php
+      - run: npx playwright install --with-deps chromium
+      - name: Calendar smoke test against disposable SQLite server
+        run: |
+          php -S 0.0.0.0:8000 -t public public/index.php > var/ci-php.log 2>&1 &
+          PHP_PID=$!
+          trap 'kill "$PHP_PID"' EXIT
+          node tests/timezone.cjs

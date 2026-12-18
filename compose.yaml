@@ -1,0 +1,44 @@
+services:
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_URL: ${APP_URL:?Set public HTTPS APP_URL}
+      DB_DSN: "mysql:host=mysql;dbname=aram;charset=utf8mb4"
+      DB_USER: aram
+      DB_PASSWORD: ${DB_PASSWORD:?Set a strong DB_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set a long ADMIN_PASSWORD}
+      APP_KEY: ${APP_KEY:?Set a random 64-character hex APP_KEY}
+      SMS_DRIVER: ${SMS_DRIVER:-disabled}
+      MELIPAYAMAK_USERNAME: ${MELIPAYAMAK_USERNAME:-}
+      MELIPAYAMAK_PASSWORD: ${MELIPAYAMAK_PASSWORD:-}
+      MELIPAYAMAK_OTP_BODY_ID: ${MELIPAYAMAK_OTP_BODY_ID:-}
+      MELIPAYAMAK_BOOKING_BODY_ID: ${MELIPAYAMAK_BOOKING_BODY_ID:-}
+      ZARINPAL_MERCHANT_ID: ${ZARINPAL_MERCHANT_ID:-}
+    volumes:
+      - aram_private:/var/www/html/var
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: aram
+      MYSQL_USER: aram
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - aram_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  aram_mysql:
+  aram_private:

@@ -1,0 +1,17 @@
+# Configure a real TLS certificate before production use.
+server {
+    listen 80;
+    server_name clinic.example;
+    root /srv/aram/public;
+    index index.php;
+    client_max_body_size 55M;
+    location / { try_files $uri /index.php?$query_string; }
+    location = /index.php {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+        fastcgi_pass unix:/run/php/php8.4-fpm.sock;
+    }
+    location /assets/ { try_files $uri =404; expires 7d; }
+    location ~ \.php$ { return 404; }
+    location ~ /\. { deny all; }
+}

@@ -1,0 +1,11 @@
+{
+  "result": "PASS",
+  "checks": [
+    "Jalali date picker month navigation and selection",
+    "article rich editor save",
+    "image MIME upload and article cover",
+    "media library",
+    "mobile admin width"
+  ],
+  "jsErrors": []
+}

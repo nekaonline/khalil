@@ -1,0 +1,66 @@
+const {request}=require('playwright');const assert=require('node:assert/strict');const {execFileSync}=require('node:child_process');const fs=require('node:fs');
+const root=process.env.TEST_BASE_URL||'http://localhost:8000';const checks=[];
+const php=code=>execFileSync('php',['-r',"require 'src/bootstrap.php';require 'src/secure-data.php';"+code],{env:process.env}).toString();
+const otpCode=phone=>JSON.parse(php(`$j=one("SELECT * FROM sms_jobs WHERE kind='otp' ORDER BY id DESC LIMIT 1");echo json_encode(openJson($j['payload'],'sms:otp'));`)).parameters[0];
+async function client(){const c=await request.newContext();const d=await(await c.get(root+'/api?action=bootstrap')).json();assert.equal(d.demo,true,'Only test a demo database');return {c,csrf:d.csrf,post:(a,p)=>c.post(root+'/api?action='+a,{headers:{'X-CSRF-Token':d.csrf},data:p}),get:a=>c.get(root+'/api?action='+a)};}
+async function jsonOk(r){assert.equal(r.status(),200,await r.text());return r.json();}
+(async()=>{
+ assert.ok(['demo','test'].includes(process.env.APP_ENV),'Set APP_ENV=demo/test and an isolated DB');
+ php('query("DELETE FROM rate_limits");');
+ const admin=await client();await jsonOk(await admin.post('login',{email:'admin@example.com',password:'AramDemo!2026'}));
+ const actors={};for(const role of ['doctor','secretary','accountant','writer']){const email=role+'-fixture@example.com';await jsonOk(await admin.post('admin_user',{name:'آزمون '+role,email,password:'TestFixture!2026',role,active:1}));actors[role]=await client();await jsonOk(await actors[role].post('login',{email,password:'TestFixture!2026'}));}
+ const doctor2=await client();await jsonOk(await admin.post('admin_user',{name:'پزشک دوم آزمون',email:'doctor2-fixture@example.com',password:'TestFixture!2026',role:'doctor',active:1}));await jsonOk(await doctor2.post('login',{email:'doctor2-fixture@example.com',password:'TestFixture!2026'}));
+ const accounts=await jsonOk(await admin.get('admin_data&type=users'));const uid=r=>accounts.find(u=>u.email===r+'-fixture@example.com').id;
+ for(const [role,denied] of Object.entries({secretary:['admin_data&type=finance','admin_data&type=users','clinical_report&type=activity'],accountant:['patients_list','admin_data&type=articles','admin_data&type=users','clinical_report&type=activity'],writer:['admin_data&type=bookings','admin_data&type=finance','patients_list','admin_data&type=users']}))for(const a of denied)assert.equal((await actors[role].get(a)).status(),403,role+' '+a);
+ assert.equal((await actors.writer.post('admin_save',{type:'settings',data:{site_title:'forbidden'}})).status(),403);
+ const cat=await jsonOk(await actors.writer.post('admin_save',{type:'categories',data:{name:'دسته نویسنده آزمایشی'}}));assert.ok(cat.id);
+ checks.push('Server-side secretary/accountant/writer RBAC blocks forged section and mutation access while writer content remains functional');
+ const p=await jsonOk(await actors.secretary.post('patient_save',{name:'بیمار آزمایشی پرونده',phone:'09120001111',address:'نشانی خصوصی آزمون',national_id:'TEST-ONLY'}));const id=p.id;
+ await jsonOk(await admin.post('patient_assign',{patient_id:id,doctor_id:uid('doctor')}));
+ for(const a of [actors.secretary,actors.accountant,actors.writer,admin,doctor2])assert.equal((await a.post('medical_save',{patient_id:id,version:0,diagnosis:'SHOULD NEVER SAVE'})).status(),403);
+ assert.equal((await doctor2.get('patient_get&patient_id='+id)).status(),403);
+ checks.push('Clinical access requires assigned doctor or explicit active record grant; even system administrator cannot write clinical text');
+ await jsonOk(await actors.doctor.post('medical_save',{patient_id:id,version:0,diagnosis:'PRIVATE_DIAGNOSIS_SENTINEL',allergies:'حساسیت آزمایشی',medications:'ثبت دارو — بدون نسخه',risk_assessment:'PRIVATE_RISK_SENTINEL',goals:'هدف درمان آزمایشی',follow_up:'پیگیری بعدی'}));
+ assert.equal((await actors.doctor.post('medical_save',{patient_id:id,version:0,diagnosis:'STALE'})).status(),409);
+ await jsonOk(await actors.doctor.post('medical_save',{patient_id:id,version:1,diagnosis:'PRIVATE_DIAGNOSIS_SENTINEL_v2',goals:'هدف اصلاح‌شده'}));
+ const encrypted=php(`echo one('SELECT payload FROM physician_medical_profiles WHERE patient_id=?',[${id}])['payload'];`);assert.ok(encrypted.startsWith('v1:'));assert.ok(!encrypted.includes('PRIVATE_DIAGNOSIS'));
+ const versions=await jsonOk(await actors.doctor.get('clinical_versions&patient_id='+id));assert.ok(versions.some(v=>v.data.diagnosis==='PRIVATE_DIAGNOSIS_SENTINEL'));
+ checks.push('Encrypted medical profile, optimistic concurrency and immutable prior-version history');
+ const note=await jsonOk(await actors.doctor.post('encounter_save',{patient_id:id,visit_date:new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Tehran'}),kind:'session',subjective:'PRIVATE_RAW_NOTE_SENTINEL',assessment:'ارزیابی خصوصی',public_summary:'خلاصه تأییدشده قابل مشاهده بیمار'}));
+ let chart=await jsonOk(await actors.doctor.get('patient_get&patient_id='+id));let n=chart.encounters.find(n=>n.id===note.id);assert.equal(n.status,'draft');
+ await jsonOk(await actors.doctor.post('encounter_sign',{patient_id:id,id:note.id,version:n.version,published:1}));
+ assert.equal((await actors.doctor.post('encounter_save',{patient_id:id,id:note.id,version:2,subjective:'mutate signed'})).status(),403);
+ await jsonOk(await actors.doctor.post('encounter_save',{patient_id:id,parent_id:note.id,kind:'addendum',plan:'اصلاحیه بدون تغییر اصل'}));
+ await jsonOk(await actors.doctor.post('consent_save',{patient_id:id,kind:'treatment',status:'granted',details:'رضایت ثبت‌شده حضوری — داده آزمایشی'}));
+ checks.push('SOAP note draft/sign, separately approved patient summary, signed-record immutability, addendum and consent event');
+ await jsonOk(await admin.post('patient_grant',{patient_id:id,user_id:accounts.find(u=>u.email==='doctor2-fixture@example.com').id,scope:'clinical.read'}));
+ assert.equal((await doctor2.get('patient_get&patient_id='+id)).status(),200);
+ assert.equal((await doctor2.post('medical_save',{patient_id:id,version:2,diagnosis:'write not granted'})).status(),403);
+ await jsonOk(await admin.post('patient_grant',{patient_id:id,user_id:accounts.find(u=>u.email==='doctor2-fixture@example.com').id,scope:'clinical.read',revoke:1}));assert.equal((await doctor2.get('patient_get&patient_id='+id)).status(),403);
+ checks.push('Read-only per-patient grant permits consultation, denies writes and revokes on next request');
+ const patient=await client();const challenge=await jsonOk(await patient.post('otp_request',{phone:'09120001111',purpose:'login'}));assert.ok(!JSON.stringify(challenge).includes('code_hash'));assert.equal(challenge.code,undefined);const code=otpCode();
+ assert.equal((await patient.post('otp_verify',{challenge:challenge.challenge,code:'000000'})).status(),400);
+ const auth=await jsonOk(await patient.post('otp_verify',{challenge:challenge.challenge,code,name:'بیمار آزمایشی',role:'admin'}));assert.equal(auth.user.role,'patient');
+ assert.equal((await patient.post('otp_verify',{challenge:challenge.challenge,code})).status(),400);
+ await jsonOk(await patient.post('portal_profile',{name:'بیمار آزمایشی'}));const portal=await jsonOk(await patient.get('portal'));assert.equal(portal.patient.id,id);assert.equal(portal.encounters.length,1);assert.equal(portal.encounters[0].data,undefined);assert.ok(!JSON.stringify(portal).includes('PRIVATE_'));
+ checks.push('OTP one-time use and wrong-code rejection; new account cannot self-elevate role; verified phone links only its unowned chart; portal filters raw notes and drafts');
+ const rfile=await actors.doctor.c.post(root+'/api?action=clinical_upload',{headers:{'X-CSRF-Token':actors.doctor.csrf},multipart:{patient_id:String(id),published:'0',file:{name:'private-report.txt',mimeType:'text/plain',buffer:Buffer.from('PRIVATE_FILE_SENTINEL')}}});await jsonOk(rfile);
+ chart=await jsonOk(await actors.doctor.get('patient_get&patient_id='+id));const file=chart.files[0];assert.equal((await patient.get('clinical_download&id='+file.id)).status(),403);assert.equal((await actors.accountant.get('clinical_download&id='+file.id)).status(),403);const download=await actors.doctor.get('clinical_download&id='+file.id);assert.equal(await download.text(),'PRIVATE_FILE_SENTINEL');assert.ok(download.headers()['cache-control'].includes('no-store'));
+ await jsonOk(await actors.doctor.post('clinical_visibility',{patient_id:id,entity:'file',id:file.id,published:1}));assert.equal((await patient.get('clinical_download&id='+file.id)).status(),200);
+ await jsonOk(await actors.doctor.post('clinical_visibility',{patient_id:id,entity:'encounter',id:note.id,published:0}));assert.equal((await jsonOk(await patient.get('portal'))).encounters.length,0);
+ const fileKey=php(`echo one('SELECT storage_key FROM clinical_files WHERE id=?',[${file.id}])['storage_key'];`);assert.ok(!fs.readFileSync('var/clinical/'+fileKey+'.enc','utf8').includes('PRIVATE_FILE_SENTINEL'));
+ checks.push('Encrypted private attachments, authenticated download, patient release/withdrawal and finance file-access denial');
+ await jsonOk(await actors.accountant.post('invoice_save',{patient_id:id,title:'جلسه مشاوره',amount:850000}));let invoices=await jsonOk(await actors.accountant.get('billing_list&patient_id='+id));const iid=invoices.invoices[0].id;
+ await jsonOk(await actors.accountant.post('invoice_entry',{invoice_id:iid,kind:'payment',amount:500000,reference:'TEST-PAYMENT'}));assert.equal((await actors.accountant.post('invoice_entry',{invoice_id:iid,kind:'refund',amount:600000})).status(),400);await jsonOk(await actors.accountant.post('invoice_entry',{invoice_id:iid,kind:'refund',amount:100000,reference:'TEST-REFUND'}));invoices=await jsonOk(await actors.accountant.get('billing_list&patient_id='+id));assert.equal(invoices.invoices[0].received,400000);assert.equal(invoices.invoices[0].balance,450000);assert.ok(!JSON.stringify(invoices).includes('PRIVATE_'));
+ for(const [actor,type] of [[actors.doctor,'activity'],[actors.doctor,'care'],[actors.doctor,'billing'],[actors.accountant,'billing'],[admin,'access']]){const report=await jsonOk(await actor.get('clinical_report&type='+type));assert.ok(Array.isArray(report.rows));assert.equal((await actor.get('clinical_export&type='+type)).status(),200);}
+ checks.push('Financial ledger payment/refund limits and correct balance, plus doctor activity/care and finance/access CSV reports without cross-role clinical exposure');
+ const guest=await client();const slots=(await jsonOk(await guest.get('slots'))).filter(s=>s.available);const booking=await jsonOk(await guest.post('reserve',{slot_id:slots[0].id,name:'رزرو بازیابی آزمایشی',phone:'09120002222',consent:1}));assert.match(booking.tracking_code,/^[A-F0-9]{16}$/);assert.equal(booking.sms_status,'sent');
+ const recovery=await client();const recoveryRequest=await jsonOk(await recovery.post('otp_request',{phone:'09120002222',purpose:'recover',tracking_code:booking.tracking_code}));const recoverCode=otpCode();const resumed=await jsonOk(await recovery.post('otp_verify',{challenge:recoveryRequest.challenge,code:recoverCode}));assert.equal(resumed.token,booking.token);assert.equal(resumed.expires_at,booking.expires_at);await jsonOk(await recovery.post('pay',{token:resumed.token,gateway:'demo'}));await jsonOk(await recovery.post('demo_pay',{token:resumed.token,result:'success'}));
+ checks.push('Tracking displayed/queued before payment; new-browser SMS recovery restores same reservation and original 15-minute expiry, then permits payment');
+ const attack=await client();const bad=await jsonOk(await attack.post('otp_request',{phone:'09120003333',purpose:'recover',tracking_code:booking.tracking_code}));assert.equal((await attack.post('otp_verify',{challenge:bad.challenge,code:recoverCode})).status(),400);assert.equal((await attack.post('pay',{token:booking.token,gateway:'demo'})).status(),403);
+ const brute=await client();php('query("DELETE FROM rate_limits");');const bruteRequest=await jsonOk(await brute.post('otp_request',{phone:'09120004444',purpose:'login'}));for(let i=0;i<5;i++)assert.equal((await brute.post('otp_verify',{challenge:bruteRequest.challenge,code:'000000'})).status(),400);assert.equal((await brute.post('otp_verify',{challenge:bruteRequest.challenge,code:otpCode()})).status(),400);
+ checks.push('Wrong-phone recovery reveals no booking; unauthorized session cannot pay; OTP locks after five failed attempts');
+ const backup=await jsonOk(await admin.post('admin_backup',{}));const backupData=await jsonOk(await admin.get('admin_download&file='+backup.file));assert.equal(backupData.format,'aram-3');assert.ok(backupData.tables.encounters.length);assert.ok(!JSON.stringify(backupData).includes('PRIVATE_RAW_NOTE_SENTINEL'));assert.ok(!Object.hasOwn(backupData.tables,'otp_challenges'));assert.ok(!Object.hasOwn(backupData.tables,'sms_jobs'));
+ checks.push('Version-3 encrypted clinical database backup includes record history but excludes transient OTP and SMS payload tables');
+ console.log(JSON.stringify({result:'PASS',checks},null,2));for(const a of [admin,...Object.values(actors),doctor2,patient,guest,recovery,attack,brute])await a.c.dispose();
+})().catch(e=>{console.error(e);process.exit(1)});

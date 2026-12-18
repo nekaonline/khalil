@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "environment": "Apache 2.4 + PHP 8.4 + MariaDB + real local HTTPS; DirectAdmin split layout",
+  "checks": [
+    "8 cold-start Apache requests install schema and seed exactly once",
+    "Actual Apache .htaccess routes, HTTPS login persistence and secure private sessions",
+    "Defined slots only, invalid calendar date rejection, overlap rejection and all-or-nothing bulk scheduling",
+    "Production reservation, duplicate conflict, held-slot edit/delete protection and blocked demo payment",
+    "Real JPEG/WAV uploads, HTTP Range/416 and audio metadata playback in Chromium",
+    "Malformed JSON, invalid field types and CSRF return controlled client errors",
+    "Private-file-only production configuration shared by web and CLI; atomic backup, restore and once-per-day Cron",
+    "Server-side CSV export and invalidation of old sessions after password change",
+    "Missing/invalid configuration fails closed with 503 and no secret disclosure or demo installation"
+  ],
+  "jsErrors": []
+}
